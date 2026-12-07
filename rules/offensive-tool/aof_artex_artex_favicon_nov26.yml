@@ -7,20 +7,18 @@ related:
     type: similar
 status: experimental
 description: |
-  Favicon of the ARTEX console, matched on its own. It finds ARTEX deployments
-  whose title no longer carries the family suffix, which the family and ARTEX
-  rules miss. Because it uses one signal, confirm hits with those rules. The
-  icon is the project's own, not a framework default: its SHA-256
-  (8b567c0244f2dbee787165aea9c4ddabaaafb0fdb3b29899ac898c60a589856b) differs
-  from the favicons create-next-app ships (checked against the Next.js
-  repository on 2026-11-26), and on that day it matched 15 of 15 live ARTEX
-  hosts. Linked as similar rather than variant-of because it does not repeat
-  the family title.
+  Detects ARTEX consoles by their favicon MurmurHash3, -576220750 or
+  -1898746557 (the icon of newer builds, seen on ARTEX 0.3.16 on Shodan),
+  unless the title starts with "ScopeWeaver". It finds deployments whose title no longer
+  carries the family suffix, which the family and ARTEX rules miss; because it
+  uses one signal, confirm hits with those rules. The icon is the project's
+  own, not a create-next-app default. The ScopeWeaver fork ships the same
+  icon, so a ScopeWeaver console whose title was changed still matches.
 references:
   - https://x.com/MalGamy12/status/2115089738403037207
 author: Gameel Ali (@MalGamy12)
 date: 2026-11-25
-modified: 2026-11-26
+modified: 2026-12-01
 tags:
   - attack.resource_development
   - attack.t1588.002
@@ -29,11 +27,15 @@ tags:
 target:
   protocol: http
   tls: auto
-  ports: [8787, 8443, 443, 80]   # most consoles listen on 8787 (Modat, 2026-11-25)
+  ports: [8787, 8790, 8443, 443, 80]   # most consoles listen on 8787 (Modat, 2026-11-25)
 detection:
   selection_icon:
-    http.favicon.mmh3: -576220750
-  condition: selection_icon
+    http.favicon.mmh3:
+      - -576220750
+      - -1898746557
+  filter_scopeweaver:
+    http.title|startswith: 'ScopeWeaver'
+  condition: selection_icon and not filter_scopeweaver
 identifies:
   product: ARTEX
   family: artex
@@ -54,10 +56,21 @@ tests:
     response:
       http.title: 'Dashboard'
       http.favicon.mmh3: -576220750
+  - name: Newer ARTEX icon behind a changed title
+    expect: match
+    response:
+      http.title: 'Console'
+      http.favicon.mmh3: -1898746557
+  - name: ScopeWeaver with the same icon
+    expect: no_match
+    response:
+      http.title: 'ScopeWeaver — Autonomous Penetration Testing Console'
+      http.favicon.mmh3: -576220750
   - name: Family brand with its own icon
     expect: no_match
     response:
       http.title: 'GOOGTEX — 자율 침투 테스트 콘솔'
       http.favicon.mmh3: 1234567890
 native:
-  fofa: 'icon_hash="-576220750"'
+  fofa: 'icon_hash="-576220750" || icon_hash="-1898746557"'
+  shodan: 'http.favicon.hash:-576220750,-1898746557'

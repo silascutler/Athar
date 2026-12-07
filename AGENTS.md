@@ -55,8 +55,8 @@ Values in angle brackets are placeholders. "contains" means `field|contains: val
 | FOFA `server=` · ZoomEye `http.header.server=` · Modat `http.headers: (key = "Server" and value ~ "x")` · urlscan `page.server:` · Hunt.io `http.headers.server LIKE` | `http.headers.server` contains |
 | Modat `http.headers: (key = "<Name>" and value = "x")` · Censys `…endpoints.http.headers: (key = "<Name>" and value = "x")` or `value =~ "x"` · Hunt.io `http.headers.x_powered_by`, `http.headers.etag` | `http.headers.<name>` (lowercase name, `-` for Hunt.io's `_`), exact for `=` and `==`, contains for `~`, `:` or `LIKE '%x%'`. A Censys `value =~` follows the regex row above. |
 | FOFA, ZoomEye `status_code=` · Shodan `http.status:` · Modat `http.status_code=` · urlscan `page.status:` · Hunt.io `http.headers.status.code ==` | `http.status_code` exact |
-| FOFA `icon_hash=` · Shodan `http.favicon.hash:` · ZoomEye `iconhash=` with an integer · Modat `http.files.mmh3=` · Hunt.io `favicon.hash.mmh3 ==` | `http.favicon.mmh3` exact. Hunt.io's `favicon.hash.mmh3_fofa` is not mapped: its schema doesn't say how it differs. |
-| ZoomEye `iconhash=` with 32 hex characters · Hunt.io `favicon.hash.md5 ==` | `http.favicon.md5` exact |
+| FOFA `icon_hash=` · Shodan `http.favicon.hash:` · ZoomEye `iconhash=` with an integer · Modat `http.files.mmh3=` · Censys `…http.favicons.hash_shodan` · Hunt.io `favicon.hash.mmh3 ==` | `http.favicon.mmh3` exact. Hunt.io's `favicon.hash.mmh3_fofa` is not mapped: its schema doesn't say how it differs. |
+| ZoomEye `iconhash=` with 32 hex characters · Censys `…http.favicons.hash_md5` · Hunt.io `favicon.hash.md5 ==` | `http.favicon.md5` exact |
 | Censys `…http.favicons.hash_sha256` · Modat `http.files.sha256` · Hunt.io `favicon.hash.sha256 ==` | `http.favicon.sha256` exact |
 | Censys `…http.body_hash_sha256` · Modat `http.body_sha256` · Hunt.io `html.body.hash.sha256 ==` | `http.body.sha256` exact |
 | Shodan `http.html_hash:` · Modat `http.body_mmh3` | `http.body.mmh3` exact |
@@ -64,8 +64,11 @@ Values in angle brackets are placeholders. "contains" means `field|contains: val
 | urlscan `hash:<sha256>` | A file the page loaded. Ask for the file's path (urlscan lists it under the scan's requests), declare a custom probe that fetches it, and match `http.body.sha256` in a selection with `probe: <id>`. See spec section 9 and `rules/offensive-tool/aof_artex_frontend_files_nov26.yml`. If the file is the favicon or the landing page itself, use `http.favicon.sha256` or `http.body.sha256` without a probe. |
 | FOFA `cert.subject.cn=` · Shodan `ssl.cert.subject.cn:` · ZoomEye `ssl.cert.subject.cn=` · Modat `tls.subject.common_name` · Censys `…cert.parsed.subject.common_name` · Hunt.io `tls.cert.subject.common_name` | `tls.cert.subject.cn` contains (exact for `==` or `=`). Censys runs this field and `cert.names` through a subdomain analyzer, so its `:` matches whole domain labels, not a substring. |
 | The same with `issuer` | `tls.cert.issuer.cn` |
-| Censys `…cert.names` | `tls.cert.san` |
+| FOFA `cert.subject.org=` · Modat `tls.subject.organization` · Censys `…cert.parsed.subject.organization` · Hunt.io `tls.cert.subject.organization` | `tls.cert.subject.o` contains (exact for `==` or `=`) |
+| The same with `issuer` | `tls.cert.issuer.o` |
 | Censys `…cert.parsed.subject_dn`, `…cert.parsed.issuer_dn` | `tls.cert.subject.dn`, `tls.cert.issuer.dn` |
+| Modat `tls.extensions.subject_alt_name.dns` or `.ip` · Censys `…cert.names`, `…cert.parsed.extensions.subject_alt_name.dns_names` or `.ip_addresses` · Hunt.io `tls.cert.dns_names` or `tls.cert.ip_addresses` | `tls.cert.san` (exact for `==` or `=`). It is a list and holds DNS names and IP addresses. `athar convert` writes Censys `cert.names`, which also holds the common name, so the query is approximate there; on Modat and Hunt.io it writes the DNS-name field only, so a value that could be an address converts as approximate. |
+| Shodan `ssl:` · ZoomEye `ssl=` · FOFA `cert=` · Modat `tls.raw~` (text anywhere in the certificate) | The `tls.cert.*` field where the certificate shows the text, such as `tls.cert.subject.o`. `athar convert` writes none of these searches. |
 | Censys `…cert.fingerprint_sha256` · Modat `tls.fingerprint_sha256` · Hunt.io `tls.cert.hash.sha256 ==` | `tls.cert.sha256` exact |
 | Censys `…cert.fingerprint_sha1` | `tls.cert.sha1` exact |
 | Shodan `ssl.cert.fingerprint:` | `tls.cert.sha256` exact for 64 hex characters, `tls.cert.sha1` for 40. Which hash Shodan stores there is not checked, so `athar convert` doesn't write it and the round trip on Shodan drops it. |
@@ -76,8 +79,9 @@ Values in angle brackets are placeholders. "contains" means `field|contains: val
 | Bare quoted text (FOFA, ZoomEye, Shodan, Modat) | The field where the response shows the text (`http.title`, `http.body`, `http.headers.<name>`, `service.banner`). Use a `keywords` selection only if you can't tell. |
 | `port` on any engine | `target.ports` |
 | Censys `field: *` · Censys `field > "x"`, `>=`, `<`, `<=` | `field\|exists: true` · `field\|gt`, `\|gte`, `\|lt`, `\|lte` |
-| FOFA, ZoomEye `&&`, `\|\|` · Censys, Modat `and`, `or` · urlscan, Hunt.io `AND`, `OR` · Shodan space (AND) and `field:"a","b"` (any of the values) | Several fields in one selection are AND; a list of values is OR; a list of maps (several field-value pairs, each starting with `-`) is OR across fields; separate selections combine in `condition` |
+| FOFA, ZoomEye `&&`, `\|\|` · Censys, Modat `and`, `or` · urlscan, Hunt.io `AND`, `OR` · Shodan space (AND) and `field:"a","b"` (any of the values) · Censys `field: {"a", "b"}` (any of the values) | Several fields in one selection are AND; a list of values is OR; a list of maps (several field-value pairs, each starting with `-`) is OR across fields; separate selections combine in `condition` |
 | Censys `host.services: (…)` · Modat `same_service(…)` · Hunt.io `same_port(…)` | One rule; all of its selections already hold on one service. A Censys, Modat or Hunt.io host query without these may combine two services of one host, which one rule can't express (spec section 11); ask the user which service the rule is about. |
+| Censys `web.endpoints.http.…`, `web.cert.…`, `web.jarm.…`, `web.port` | The same fields as under `host.services.`: a web property is one service that Censys reached by hostname. `athar convert -t censys` writes every rule for hosts and for web properties, joined with `or`, so a query that had only one of the two halves comes back with both; tell the user. |
 
 Field names follow spec section 5 and Appendix A. If a filter has no row here and no field in the spec, tell the user rather than inventing a field.
 
